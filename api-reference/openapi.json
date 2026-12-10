@@ -3403,6 +3403,11 @@
             "type": "boolean",
             "description": "Opt out of the 24h enrichment cache for this call. When a contact was already enriched for your account within the last 24 hours, the cached result is returned and no credits are consumed; pass `true` to force a fresh enrichment instead (credits are consumed and the cache entry is refreshed)."
           },
+          "predict_email": {
+            "type": "boolean",
+            "default": true,
+            "description": "Predicted email when no provider finds a valid one. Enabled by default: the contact then comes back with a free, unverified email built from its company's email format, with `most_probable_email_status: \"predicted\"` and the `predicted_email`, `email_pattern` and `predicted_email_score` fields. It is built from the contact's name and company domain: the ones you sent or, when you sent a LinkedIn URL only, the ones found for that profile.\n\nPass `false` to get found emails only. It is also the fastest option: the first time a company is seen, finding its email format can add a few seconds to a contact with no valid email."
+          },
           "sync_to_crm": {
             "type": "boolean",
             "description": "Push the enriched contact into your connected CRM. Disabled by default: without it, this endpoint only enriches and never writes to your CRM.\n\nWhen `true`, the write-back uses the integration mapping configured for the **Chrome extension** (contact unicity criteria, create fields, company create fields). It can therefore **create** contacts and companies that did not exist, and the created records are owned by the CRM user linked to the API key holder.\n\nTo push records to your CRM with a dedicated mapping and a run status, use `POST /trigger/crm-sync` instead."
@@ -3484,6 +3489,11 @@
           "force_refresh": {
             "type": "boolean",
             "description": "Opt out of the 24h enrichment cache for this call. When a contact was already enriched for your account within the last 24 hours, the cached result is returned and no credits are consumed; pass `true` to force a fresh enrichment instead (credits are consumed and the cache entry is refreshed)."
+          },
+          "predict_email": {
+            "type": "boolean",
+            "default": true,
+            "description": "Predicted email when no provider finds a valid one. Enabled by default: the contact then comes back with a free, unverified email built from its company's email format, with `most_probable_email_status: \"predicted\"` and the `predicted_email`, `email_pattern` and `predicted_email_score` fields. It is built from the contact's name and company domain: the ones you sent or, when you sent a LinkedIn URL only, the ones found for that profile.\n\nPass `false` to get found emails only. It is also the fastest option: the first time a company is seen, finding its email format can add a few seconds to a contact with no valid email."
           },
           "sync_to_crm": {
             "type": "boolean",
@@ -4448,7 +4458,7 @@
           },
           "email": {
             "type": "string",
-            "description": "The enriched email address. When no email is found via the provider waterfall, this falls back to a pattern-based predicted email (free)."
+            "description": "The enriched email address. When no email is found via the provider waterfall, this falls back to a pattern-based predicted email (free), unless the request sets `predict_email` to `false`."
           },
           "emailStatus": {
             "type": "string",
@@ -4456,7 +4466,7 @@
           },
           "predicted_email": {
             "type": "string",
-            "description": "Pattern-based predicted email, set when the provider waterfall returned no email. Free — does not consume credits."
+            "description": "Pattern-based predicted email, set when the provider waterfall returned no email. Free — does not consume credits. Not returned when the request sets `predict_email` to `false`."
           },
           "email_pattern": {
             "type": "string",
