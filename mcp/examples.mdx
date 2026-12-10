@@ -42,7 +42,7 @@ Add **"and break headcount down by function"** to your prompt and Claude will se
 
 Enrichment is **waterfall** — LoneScale tries multiple providers and returns the first hit per contact. Most jobs finish in under 60 seconds.
 
-When no provider returns an email, the result falls back to a free **predicted email** built from the contact's name and company domain, flagged with `most_probable_email_status: "predicted"` and accompanied by `predicted_email`, `email_pattern`, and `predicted_email_score`. Predicted emails don't consume credits.
+When no provider returns an email, the result falls back to a free **predicted email** built from the contact's name and company domain, flagged with `most_probable_email_status: "predicted"` and accompanied by `predicted_email`, `email_pattern`, and `predicted_email_score`. Predicted emails don't consume credits. For a contact given by its LinkedIn URL alone, the name and company found for the profile are used. Ask for "found emails only" (the tool's `predict_email: false`) to skip the prediction: it is also the fastest answer, since finding a company's email format can add a few seconds the first time that company is seen.
 
 ## 3. Source contacts at a company
 
