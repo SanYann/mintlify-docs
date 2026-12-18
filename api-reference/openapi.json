@@ -145,12 +145,19 @@
     },
     "/trigger/enrich": {
       "post": {
-        "description": "Start waterfall enrichment for contacts.\n\nLoneScale will call your `webhook_url` with this payload once the job is completed.\n\nSee the [Enrichment payload](/api-reference/webhookpayload/enrichment-payload) documentation for the full webhook schema.",
+        "description": "Two ways to call it, depending on what you send.\n\n**Contacts and a webhook.** Start waterfall enrichment for the contacts of the body. LoneScale calls your `webhook_url` with the result once the job is completed. See the [Enrichment payload](/api-reference/webhookpayload/enrichment-payload) documentation for the full webhook schema.\n\n**A CRM contact and a workflow.** Send `workflow_id` and `contact_crm_id`, and nothing else: the contact joins the list of that Enrich workflow, LoneScale reads it and its company from your CRM, and the workflow enriches it with its own settings and writes the result back to the CRM. This is the body a HubSpot or Salesforce workflow can send. See [Enrich a CRM contact with a workflow](/api-reference/workflows/enrich-from-crm).\n\nLimit: 1,000 requests per minute per API key.",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EnrichmentRequest"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/EnrichmentRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EnrichWorkflowRequest"
+                  }
+                ]
               }
             }
           },
@@ -158,25 +165,25 @@
         },
         "responses": {
           "200": {
-            "description": "Enrichment successfully created",
+            "description": "The enrichment was created, or the contact was taken by the workflow (`status` says what happened to it)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Enrichment"
+                  "$ref": "#/components/schemas/TriggerAnswer"
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid input",
+            "description": "Invalid input. With `workflow_id`: the workflow is a draft or is archived, `contact_crm_id` is missing, or its CRM cannot be told from the id (pass `crm`)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 },
                 "example": {
-                  "message": "Bad request",
-                  "error": "Bad request",
+                  "message": "Cannot tell which CRM contact_crm_id abc belongs to: pass crm, \"hubspot\" or \"salesforce\".",
+                  "error": "Bad Request",
                   "statusCode": 400
                 }
               }
@@ -193,6 +200,36 @@
                   "message": "Invalid API Key",
                   "error": "Unauthorized",
                   "statusCode": 401
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "With `workflow_id`: no Enrich workflow of that id belongs to the API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "message": "Enrich workflow 3f2b8c1e not found for this API key. List them with GET /workflows.",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded: 1,000 requests per minute per API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "message": "ThrottlerException: Too Many Requests",
+                  "error": "Too Many Requests",
+                  "statusCode": 429
                 }
               }
             }
@@ -376,12 +413,19 @@
     },
     "/trigger/contact-sourcing": {
       "post": {
-        "description": "Search Contacts.\n\nLoneScale will call your `webhook_url` with this payload once the job is completed.\n\nSee the [Sourcing payload](/api-reference/webhookpayload/sourcing-payload) documentation for the full webhook schema.",
+        "description": "Two ways to call it, depending on what you send.\n\n**A company, personas and a webhook.** Search contacts at the company. LoneScale calls your `webhook_url` with the result once the job is completed. See the [Sourcing payload](/api-reference/webhookpayload/sourcing-payload) documentation for the full webhook schema.\n\n**A company and a workflow.** Send `workflow_id` and the company: it joins the list of that Contact Sourcing workflow, which sources it with its own personas and enrichment and writes the contacts to your CRM. This is the body a HubSpot or Salesforce workflow can send. See [Source a CRM company with a workflow](/api-reference/workflows/sourcing-from-crm).\n\nLimit: 1,000 requests per minute per API key.",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ContactSourcingRequest"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ContactSourcingRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ContactSourcingWorkflowRequest"
+                  }
+                ]
               }
             }
           },
@@ -389,17 +433,24 @@
         },
         "responses": {
           "200": {
-            "description": "Sourcing contacts successfully created",
+            "description": "The sourcing was created. With a webhook: a sentence. With `workflow_id`: what happened to the company (`status`)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Sourcing"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Sourcing"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TriggerAnswer"
+                    }
+                  ]
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid input",
+            "description": "Invalid input. With `workflow_id`: the call names no company",
             "content": {
               "application/json": {
                 "schema": {
@@ -407,7 +458,7 @@
                 },
                 "example": {
                   "message": "Bad request",
-                  "error": "Bad request",
+                  "error": "Bad Request",
                   "statusCode": 400
                 }
               }
@@ -424,6 +475,51 @@
                   "message": "Invalid API Key",
                   "error": "Unauthorized",
                   "statusCode": 401
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "No contact credits left, on a call without `workflow_id`. With `workflow_id` the company is kept in the workflow's list and the answer is `pending`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "message": "User has no contact credits",
+                  "error": "Payment Required",
+                  "statusCode": 402
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "With `workflow_id`: no workflow of that id belongs to the API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "message": "Workflow 3f2b8c1e not found for this API key. List them with GET /workflows.",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded: 1,000 requests per minute per API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "message": "ThrottlerException: Too Many Requests",
+                  "error": "Too Many Requests",
+                  "statusCode": 429
                 }
               }
             }
@@ -1557,6 +1653,41 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows": {
+      "get": {
+        "description": "List the workflows of your account that are running, paused or still a draft, each with its settings. Use it to find the `workflow_id` to send to `POST /trigger/enrich` (an `ENRICH` workflow) or to `POST /trigger/contact-sourcing` (a `CONTACT_SOURCING` workflow). Archived workflows are left out.",
+        "responses": {
+          "200": {
+            "description": "The workflows of the account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Workflow"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing authentication credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "message": "Invalid API Key",
+                  "error": "Unauthorized",
+                  "statusCode": 401
                 }
               }
             }
@@ -3445,6 +3576,188 @@
           "custom": {
             "provider": "lonescale",
             "enrichment_type": "email and phone"
+          }
+        }
+      },
+      "EnrichWorkflowRequest": {
+        "title": "A CRM contact and a workflow",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workflow_id",
+          "contact_crm_id"
+        ],
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "description": "Id of an Enrich workflow of your account, running or paused (`GET /workflows`, or the workflow form in LoneScale)."
+          },
+          "contact_crm_id": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "description": "Record id of the contact in your CRM, as a string or as a number: HubSpot's `hs_object_id` (Record ID), or a Salesforce Contact id. An id made of digits only is read as HubSpot, one of 15 or 18 characters as Salesforce. A `HUBSPOT:` or `SALESFORCE:` prefix is accepted too."
+          },
+          "crm": {
+            "type": "string",
+            "enum": [
+              "hubspot",
+              "salesforce"
+            ],
+            "description": "The CRM the id belongs to. Only needed when the id alone does not tell."
+          }
+        },
+        "example": {
+          "workflow_id": "3f2b8c1e-7a44-4d0e-9b61-5c2d8e1f0a37",
+          "contact_crm_id": "44479301"
+        }
+      },
+      "ContactSourcingWorkflowRequest": {
+        "title": "A company and a workflow",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workflow_id"
+        ],
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "description": "Id of a Contact Sourcing workflow of your account, running or paused (`GET /workflows`, or the workflow form in LoneScale)."
+          },
+          "company_crm_id": {
+            "type": "string",
+            "description": "Record id of the company in your CRM, prefixed with its CRM: `HUBSPOT:12345` or `SALESFORCE:001Hp00002abcDE`. The contacts found are associated to that record. A Salesforce Account is read from Salesforce; a HubSpot company must come with its `company_domain` or `company_linkedin_url`."
+          },
+          "company_domain": {
+            "type": "string",
+            "description": "Company domain or website. Enough on its own to name the company."
+          },
+          "company_linkedin_url": {
+            "type": "string",
+            "description": "Company LinkedIn URL. Enough on its own to name the company."
+          },
+          "name": {
+            "type": "string",
+            "description": "Company name, shown in the workflow's list."
+          },
+          "included_cities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keep only the contacts located in these cities, for this company only. The workflow's settings are not changed."
+          }
+        },
+        "example": {
+          "workflow_id": "8a1c5d2e-0b7f-4c3a-9e15-6d4b2f7a1c90",
+          "company_crm_id": "HUBSPOT:18342957301",
+          "company_domain": "acme.com",
+          "name": "Acme"
+        }
+      },
+      "TriggerAnswer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id of the enrichment created, or of the workflow when `workflow_id` was sent."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "processing",
+              "paused",
+              "pending",
+              "skipped",
+              "failed"
+            ],
+            "description": "`processing`: a run is queued. With `workflow_id`, three more answers. `paused`: the workflow is paused, the record waits in its list and runs once the workflow is resumed. `pending`: the workflow has no credits left, the record waits in its list and runs with the next record sent once credits are back. `skipped` (`POST /trigger/enrich` only): the contact was not added, `reason` says why, and nothing is spent. `failed` (without `workflow_id`): the enrichment could not be created."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "no_credits",
+              "already_waiting",
+              "already_enriched"
+            ],
+            "description": "Why the record waits or was skipped. `no_credits` goes with `pending`. `already_waiting`: the contact is in the workflow's list already. `already_enriched`: LoneScale already holds, for that CRM contact, everything the workflow looks for (profile, email, phone)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the enrichment, or title of the workflow."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "example": {
+          "id": "3f2b8c1e-7a44-4d0e-9b61-5c2d8e1f0a37",
+          "status": "processing",
+          "name": "Hot leads",
+          "createdAt": "2026-12-18T09:30:00.000Z"
+        }
+      },
+      "Workflow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The `workflow_id` to send to the trigger endpoints."
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "What the workflow does, for example `ENRICH` or `CONTACT_SOURCING`."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RUNNING",
+              "PAUSED",
+              "DRAFTED"
+            ],
+            "description": "A trigger endpoint takes a `RUNNING` or a `PAUSED` workflow. A draft is started in LoneScale first."
+          },
+          "listId": {
+            "type": "string",
+            "description": "Id of the list where the records sent to the workflow wait for their run."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "settings": {
+            "type": "object",
+            "description": "The settings saved on the workflow form. Their fields depend on the workflow type.",
+            "additionalProperties": true
+          }
+        },
+        "example": {
+          "id": "3f2b8c1e-7a44-4d0e-9b61-5c2d8e1f0a37",
+          "title": "Hot leads",
+          "type": "ENRICH",
+          "status": "RUNNING",
+          "listId": "b6f0c3a2-51d7-4e8b-a0c4-2f9d7e6b1a53",
+          "createdAt": "2026-12-18T09:00:00.000Z",
+          "updatedAt": "2026-12-18T09:00:00.000Z",
+          "settings": {
+            "dataSource": "api",
+            "enrichLinkedIn": true,
+            "enrichEmailPhone": true,
+            "enrichEmail": true,
+            "enrichPhone": false
           }
         }
       },

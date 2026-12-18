@@ -61,6 +61,14 @@
             ]
           },
           {
+            "group": "Workflows from your CRM",
+            "pages": [
+              "api-reference/workflows/enrich-from-crm",
+              "api-reference/workflows/sourcing-from-crm",
+              "api-reference/endpoint/workflows-list"
+            ]
+          },
+          {
             "group": "Companies",
             "pages": [
               "api-reference/endpoint/companies-search"
