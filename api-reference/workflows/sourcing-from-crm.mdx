@@ -1,0 +1,62 @@
+---
+title: "Source a CRM company with a workflow"
+description: "Send a company to a Contact Sourcing workflow, from your CRM or from your own code: the workflow finds its contacts and writes them to the CRM."
+---
+
+A Contact Sourcing workflow holds your sourcing settings: the personas to look for, the enrichment to run on the contacts found, and the CRM fields to write. `POST /trigger/contact-sourcing` with a `workflow_id` sends it one company at a time.
+
+Unlike the call with `personas` and a `webhook_url`, nothing comes back to you: the contacts are written to your CRM by the workflow.
+
+## Before you start
+
+- You have a Contact Sourcing workflow whose source is **CRM / API trigger**, and it is started. Create it in LoneScale under **Workflows → Sourcing**. Its form shows the workflow ID.
+- You have your [API key](/authentication).
+
+## The call
+
+```bash
+curl -X POST https://public-api.lonescale.com/trigger/contact-sourcing \
+  -H "x-api-key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "workflow_id": "8a1c5d2e-0b7f-4c3a-9e15-6d4b2f7a1c90",
+    "company_crm_id": "HUBSPOT:18342957301",
+    "company_domain": "acme.com",
+    "name": "Acme"
+  }'
+```
+
+| Key | Value |
+| --- | --- |
+| `workflow_id` | The ID of the Contact Sourcing workflow. `GET /workflows` lists them. |
+| `company_crm_id` | The record ID of the company in the CRM, prefixed with its CRM: `HUBSPOT:18342957301` or `SALESFORCE:001Hp00002abcDE`. The contacts found are associated to that record. |
+| `company_domain` | The company's domain. Enough on its own to name the company. |
+| `company_linkedin_url` | The company's LinkedIn URL. Enough on its own to name the company. |
+| `name` | The company's name, shown in the workflow's list. |
+| `included_cities` | Optional. Keeps only the contacts located in these cities, for this company only. |
+
+A call must name the company with at least one of `company_crm_id`, `company_domain` or `company_linkedin_url`. A Salesforce Account is read from Salesforce, so its ID is enough. A HubSpot company must come with its `company_domain` or `company_linkedin_url`.
+
+## From HubSpot or Salesforce
+
+The workflow form in LoneScale gives the steps for each CRM: in HubSpot, the LoneScale workflow template to install from the integration settings; in Salesforce, the LoneScale action to add to a Flow on an Account.
+
+## The answer
+
+The answer is `200` with a `status`:
+
+| `status` | `reason` | What happened |
+| --- | --- | --- |
+| `processing` | | The company is in the workflow's list and a run is queued. |
+| `paused` | | The workflow is paused. The company waits in its list and is sourced once you resume the workflow. |
+| `pending` | `no_credits` | No contact credits are left. The company waits in the workflow's list. Once credits are back, it is sourced by the run the next company starts. |
+
+Errors:
+
+| Code | When |
+| --- | --- |
+| `400` | The call names no company. |
+| `404` | No workflow of that ID belongs to the API key. |
+| `429` | More than 1,000 calls in a minute for the API key. |
+
+Companies that wait (workflow paused, or no credits left) are listed under **Pending accounts** when you open the workflow in LoneScale.

@@ -1,0 +1,91 @@
+---
+title: "Enrich a CRM contact with a workflow"
+description: "Send a contact to an Enrich workflow with its CRM record ID alone, from a HubSpot or Salesforce workflow or from your own code."
+---
+
+An Enrich workflow holds your enrichment settings: what to look for (LinkedIn profile, email, phone), with which providers, and which CRM fields to write. `POST /trigger/enrich` sends it one contact at a time.
+
+The call holds two keys, the workflow and the record ID of the contact. LoneScale reads the rest from your CRM: the contact's name, email, job title and LinkedIn URL, and the name and domain of its company. The workflow then enriches the contact and writes the result back to the CRM record.
+
+Because the body is flat, HubSpot's **Send a webhook** action can send it. A typical use: enrich a contact the moment it enters a list of hot leads.
+
+## Before you start
+
+- HubSpot or Salesforce is connected in LoneScale (**Integrations**).
+- You have an Enrich workflow whose source is **CRM / API trigger**, and it is started. Create it in LoneScale under **Workflows → Enrichment**. Its form shows the workflow ID.
+- You have your [API key](/authentication).
+
+## The call
+
+```bash
+curl -X POST https://public-api.lonescale.com/trigger/enrich \
+  -H "x-api-key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "workflow_id": "3f2b8c1e-7a44-4d0e-9b61-5c2d8e1f0a37",
+    "contact_crm_id": "44479301"
+  }'
+```
+
+| Key | Value |
+| --- | --- |
+| `workflow_id` | The ID of the Enrich workflow. `GET /workflows` lists them. |
+| `contact_crm_id` | The record ID of the contact in the CRM, as a string or as a number. For HubSpot it is the **Record ID** (`hs_object_id`); for Salesforce, the Contact ID. |
+| `crm` | Optional: `hubspot` or `salesforce`. LoneScale reads an ID made of digits only as HubSpot and an ID of 15 or 18 characters as Salesforce, so this key is only needed when an ID could be either. |
+
+Send no other key with `workflow_id`: a body with a property the endpoint does not know is answered `400`.
+
+## From a HubSpot workflow
+
+In a contact-based workflow, add the action **Send a webhook**:
+
+<Steps>
+  <Step title="Method and URL">
+    Choose `POST` and enter `https://public-api.lonescale.com/trigger/enrich`.
+  </Step>
+  <Step title="Authentication">
+    Choose **API key**. Name the key `x-api-key`, send it in the **request header**, and give it your LoneScale API key as its value.
+  </Step>
+  <Step title="Request body">
+    Choose **Customize request body** and add two keys:
+
+    | Key | Value |
+    | --- | --- |
+    | `workflow_id` | A static value: the ID of your Enrich workflow |
+    | `contact_crm_id` | The contact property **Record ID** |
+  </Step>
+</Steps>
+
+Every contact that reaches the action is sent to the workflow. HubSpot does not send again a call answered `400` or `404`: if contacts do not arrive, open the history of the action in HubSpot and read the answer.
+
+## From Salesforce or any other tool
+
+Anything that can send an HTTP request works the same way. From a Salesforce Flow, send the Contact ID as `contact_crm_id`.
+
+## The answer
+
+The answer is `200` with a `status`:
+
+| `status` | `reason` | What happened |
+| --- | --- | --- |
+| `processing` | | The contact is in the workflow's list and a run is queued. |
+| `paused` | | The workflow is paused. The contact waits in its list and runs once you resume the workflow. |
+| `pending` | `no_credits` | The workflow has no credits left for what it looks for. The contact waits in its list. Once credits are back, it runs with the next contact you send, or when you pause and resume the workflow. |
+| `skipped` | `already_waiting` | The contact is already in the workflow's list. Nothing was added. |
+| `skipped` | `already_enriched` | LoneScale already holds, for this CRM contact, everything the workflow looks for. Nothing was added and nothing is spent. |
+
+Errors:
+
+| Code | When |
+| --- | --- |
+| `400` | The workflow is a draft or is archived, `contact_crm_id` is missing, or the CRM cannot be told from the ID (pass `crm`). |
+| `404` | No Enrich workflow of that ID belongs to the API key. |
+| `429` | More than 1,000 calls in a minute for the API key. |
+
+## What to expect
+
+- **Timing.** A run starts within a couple of minutes of the first contact. It stays up for 10 minutes after the last one, so the contacts that follow are taken within seconds.
+- **Credits.** They are spent as on any other run of the workflow.
+- **A contact LoneScale cannot use.** A record the CRM does not return (deleted, merged, or out of reach of the connected account), or one that holds no name, no email and no LinkedIn URL, appears in the workflow's results with that reason. Nothing is spent on it.
+- **Where to look.** Open the workflow in LoneScale to see its runs and results. Contacts that wait (workflow paused, or no credits left) are listed under **Pending contacts**.
+- **Limit.** One contact per call, 1,000 calls per minute per API key.
